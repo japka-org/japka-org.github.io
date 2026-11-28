@@ -1,4 +1,4 @@
-name: Publish Japka at the organization root
+name: Forward organization pages to japka.org
 on:
   push:
     branches: [main]
@@ -28,12 +28,40 @@ jobs:
       - name: Build and check root-relative links
         working-directory: website
         env:
-          JAPKA_SITE_URL: https://japka-rs.github.io/
+          JAPKA_SITE_URL: https://japka.org/
         run: |
           export GITHUB_SHA="$(git rev-parse HEAD)"
           npm ci
           npm run build
           npm run check:links
+      - name: Forward each page to its canonical URL
+        working-directory: website/dist
+        run: |
+          python3 - <<'PYTHON'
+          from html import escape
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ShareMetadata(HTMLParser):
+              def handle_starttag(self, tag, attributes):
+                  attrs = dict(attributes)
+                  if tag == "meta" and (attrs.get("property", "").startswith("og:") or attrs.get("name") == "twitter:card"):
+                      self.tags.append(self.get_starttag_text())
+
+          for page in Path(".").rglob("index.html"):
+              route = page.parent.as_posix()
+              url = "https://japka.org/" + (route + "/" if route != "." else "")
+              metadata = ShareMetadata()
+              metadata.tags = []
+              metadata.feed(page.read_text())
+              target = escape(url, quote=True)
+              page.write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8">
+          <title>Japka</title><link rel="canonical" href="{target}">
+          {"".join(metadata.tags)}
+          <script>location.replace(document.querySelector('link[rel=canonical]').href + location.search + location.hash)</script>
+          <meta http-equiv="refresh" content="0;url={target}">
+          <p><a href="{target}">Continue to Japka</a></p></html>''')
+          PYTHON
       - uses: actions/upload-pages-artifact@v4
         with:
           path: website/dist
