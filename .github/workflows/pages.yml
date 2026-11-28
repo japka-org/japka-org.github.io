@@ -1,0 +1,51 @@
+name: Publish Japka at the organization root
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: organization-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the project and its documentation
+        uses: actions/checkout@v6
+        with:
+          repository: japka-rs/japka
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Build and check root-relative links
+        working-directory: website
+        env:
+          JAPKA_SITE_URL: https://japka-rs.github.io/
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          npm ci
+          npm run build
+          npm run check:links
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: website/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
