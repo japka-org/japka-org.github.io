@@ -17,7 +17,7 @@ jobs:
       - name: Check out the project and its documentation
         uses: actions/checkout@v6
         with:
-          repository: japka-rs/japka
+          repository: ${{ github.repository_owner }}/japka
           ref: main
           persist-credentials: false
       - uses: actions/setup-node@v6
